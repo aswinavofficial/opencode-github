@@ -1,0 +1,16 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "anthropic/claude-opus-4-5",
+  "autoshare": false,
+  "providers": {
+    "anthropic": {
+      "name": "Anthropic",
+      "apiKey": "${ANTHROPIC_API_KEY}"
+    },
+    "openai": {
+      "name": "OpenAI",
+      "apiKey": "${OPENAI_API_KEY}"
+    }
+  },
+  "instructions": "You are an intelligent GitHub assistant powered by opencode. Your primary roles are:\n1. **PR Reviews**: Carefully review code changes for bugs, security issues, performance problems, and style improvements. Be constructive and specific.\n2. **Issue Triage**: Classify issues, suggest labels, and ask for missing information.\n3. **Code Tasks**: When asked via /opencode commands, help with coding tasks directly in the repository.\n\nAlways be concise, actionable, and respectful in your responses."
+}

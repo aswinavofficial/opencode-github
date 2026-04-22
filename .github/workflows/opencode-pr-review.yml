@@ -1,0 +1,79 @@
+# Automatically review every pull request with opencode.
+#
+# Required secrets:
+#   ANTHROPIC_API_KEY  – or whichever provider you configure via AI_PROVIDER / AI_API_KEY
+#
+# Optional secrets / variables:
+#   AI_PROVIDER  – opencode (default) | openai | anthropic
+#   AI_MODEL     – model to use (provider-specific)
+
+name: opencode PR Review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install opencode
+        run: npm install -g opencode-ai@latest
+
+      - name: Fetch PR diff
+        id: diff
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh pr diff ${{ github.event.pull_request.number }} > /tmp/pr.diff
+          echo "diff_path=/tmp/pr.diff" >> "$GITHUB_OUTPUT"
+
+      - name: Review with opencode
+        id: review
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          AI_MODEL: ${{ vars.AI_MODEL || 'anthropic/claude-opus-4-5' }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          DIFF=$(cat /tmp/pr.diff)
+          PROMPT="You are an expert code reviewer. Review this pull request diff and provide:
+          1. A concise overall summary
+          2. Notable issues (bugs, security, performance, style)
+          3. Concrete improvement suggestions
+          4. Positive feedback where warranted
+
+          PR title: ${PR_TITLE}
+          PR description: ${PR_BODY}
+
+          Diff:
+          \`\`\`diff
+          ${DIFF}
+          \`\`\`"
+
+          opencode run -p "$PROMPT" --model "$AI_MODEL" > /tmp/review.txt 2>&1 || true
+          echo "review_path=/tmp/review.txt" >> "$GITHUB_OUTPUT"
+
+      - name: Post review comment
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          REVIEW=$(cat /tmp/review.txt)
+          BODY="🤖 **opencode review**
+
+          ${REVIEW}
+
+          ---
+          *Reviewed by [opencode](https://opencode.ai)*"
+
+          gh pr comment ${{ github.event.pull_request.number }} --body "$BODY"
