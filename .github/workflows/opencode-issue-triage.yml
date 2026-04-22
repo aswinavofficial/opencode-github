@@ -1,0 +1,66 @@
+# Automatically triage new issues with opencode.
+#
+# When a new issue is opened, opencode will:
+#   - Summarise the issue
+#   - Suggest appropriate labels
+#   - Ask for missing information (for bugs)
+#
+# Required secrets:
+#   ANTHROPIC_API_KEY  – or any provider configured via AI_PROVIDER / AI_API_KEY
+
+name: opencode Issue Triage
+
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  issues: write
+  contents: read
+
+jobs:
+  triage:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install opencode
+        run: npm install -g opencode-ai@latest
+
+      - name: Triage issue
+        id: triage
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          AI_MODEL: ${{ vars.AI_MODEL || 'anthropic/claude-opus-4-5' }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+        run: |
+          PROMPT="You are a helpful open-source project maintainer. Triage the following GitHub issue:
+
+          1. Summarise the issue in one sentence.
+          2. Classify it as one of: bug, feature-request, question, documentation, or other.
+          3. Suggest relevant labels (choose from common GitHub labels).
+          4. If it looks like a bug, ask for any missing reproduction steps.
+          5. If it is a feature request, ask clarifying questions if needed.
+
+          Issue title: ${ISSUE_TITLE}
+          Issue body:
+          ${ISSUE_BODY}"
+
+          opencode run -p "$PROMPT" --model "$AI_MODEL" > /tmp/triage.txt 2>&1 || true
+
+      - name: Post triage comment
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TRIAGE=$(cat /tmp/triage.txt)
+          BODY="🤖 **opencode** triage:
+
+          ${TRIAGE}
+
+          ---
+          *Auto-triaged by [opencode](https://opencode.ai)*"
+
+          gh issue comment ${{ github.event.issue.number }} --body "$BODY"
